@@ -1,0 +1,1341 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Math Buddy: Compare &amp; Part–Whole</title>
+  <style>
+    /*
+      Math Buddy – a simple one–file web app to help young learners practice
+      comparison and part–whole word problems.  The app uses no external
+      dependencies and adapts difficulty based on performance.  Large
+      touch‑targets, high contrast mode and dyslexic‑friendly fonts improve
+      accessibility.  Styles rely on CSS custom properties so high‑contrast
+      switching only toggles a parent class.
+    */
+    :root {
+      --primary: #0d6efd;
+      --secondary: #f7f7f7;
+      --accent: #ffc107;
+      --text: #333;
+      --bg: #ffffff;
+      --barA: #8ac6d1;
+      --barB: #ffd3b6;
+      --barDiff: #ff8c94;
+      --tick: #555;
+      --error: #d9534f;
+      --success: #198754;
+      --font-family: "Segoe UI", "Comic Sans MS", "Arial", sans-serif;
+    }
+    /* High contrast variables override */
+    .high-contrast {
+      --primary: #000;
+      --secondary: #fff;
+      --accent: #007acc;
+      --text: #000;
+      --bg: #fff;
+      --barA: #444;
+      --barB: #777;
+      --barDiff: #222;
+      --tick: #000;
+    }
+    body {
+      margin: 0;
+      font-family: var(--font-family);
+      background: var(--bg);
+      color: var(--text);
+      display: flex;
+      flex-direction: column;
+      min-height: 100vh;
+    }
+    header {
+      background: var(--primary);
+      color: #fff;
+      padding: 0.5rem 1rem;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      flex-wrap: wrap;
+    }
+    header h1 {
+      margin: 0;
+      font-size: 1.5rem;
+    }
+    nav {
+      display: flex;
+      gap: 0.5rem;
+      flex-wrap: wrap;
+    }
+    nav button {
+      background: var(--secondary);
+      border: none;
+      padding: 0.4rem 0.8rem;
+      border-radius: 4px;
+      font-size: 1rem;
+      cursor: pointer;
+      min-width: 80px;
+    }
+    nav button[aria-selected="true"] {
+      background: var(--accent);
+      color: #000;
+    }
+    nav button:focus {
+      outline: 2px dashed var(--accent);
+      outline-offset: 2px;
+    }
+    #settingsBtn,
+    #parentBtn {
+      background: var(--accent);
+      color: #000;
+    }
+    main {
+      flex: 1;
+      padding: 1rem;
+      display: flex;
+      flex-direction: column;
+      gap: 1rem;
+      max-width: 1000px;
+      margin: 0 auto;
+    }
+    #problem-text {
+      font-size: 1.2rem;
+      min-height: 3rem;
+    }
+    #visual-switcher {
+      display: flex;
+      gap: 0.5rem;
+      flex-wrap: wrap;
+    }
+    #visual-switcher button {
+      background: var(--secondary);
+      border: none;
+      padding: 0.4rem 0.8rem;
+      border-radius: 4px;
+      cursor: pointer;
+      min-width: 80px;
+    }
+    #visual-switcher button.active {
+      background: var(--accent);
+    }
+    #visual-area {
+      border: 1px solid var(--tick);
+      border-radius: 6px;
+      padding: 0.5rem;
+      min-height: 180px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      background: var(--secondary);
+    }
+    .control-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 0.5rem;
+      align-items: center;
+    }
+    .control-row input[type="number"] {
+      width: 80px;
+      padding: 0.4rem;
+      font-size: 1rem;
+    }
+    .control-row button {
+      background: var(--primary);
+      color: #fff;
+      border: none;
+      padding: 0.5rem 1rem;
+      border-radius: 4px;
+      cursor: pointer;
+      min-width: 90px;
+      font-size: 1rem;
+    }
+    .control-row button:disabled {
+      opacity: 0.6;
+      cursor: not-allowed;
+    }
+    #equation-display {
+      margin-top: 0.5rem;
+      font-family: "Courier New", monospace;
+      font-size: 1.1rem;
+    }
+    #mascot {
+      margin-top: 0.5rem;
+      font-size: 1.1rem;
+    }
+    footer {
+      padding: 0.5rem;
+      text-align: center;
+    }
+    /* Settings & Parent panel */
+    .panel {
+      position: fixed;
+      top: 0;
+      right: 0;
+      width: 300px;
+      height: 100vh;
+      background: var(--secondary);
+      color: var(--text);
+      box-shadow: -2px 0 8px rgba(0,0,0,0.2);
+      overflow-y: auto;
+      transform: translateX(100%);
+      transition: transform 0.3s ease-in-out;
+      z-index: 100;
+      padding: 1rem;
+      display: flex;
+      flex-direction: column;
+      gap: 0.5rem;
+    }
+    .panel.open {
+      transform: translateX(0);
+    }
+    .panel h2 {
+      margin-top: 0;
+    }
+    .panel label {
+      display: block;
+      margin-top: 0.5rem;
+    }
+    .panel input,
+    .panel select {
+      width: 100%;
+      padding: 0.4rem;
+      margin-top: 0.2rem;
+    }
+    .sparkline {
+      width: 100%;
+      height: 40px;
+      margin-top: 0.5rem;
+    }
+    .visually-hidden {
+      position: absolute;
+      left: -10000px;
+      top: auto;
+      width: 1px;
+      height: 1px;
+      overflow: hidden;
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <h1>Math Buddy</h1>
+    <nav aria-label="Module selector">
+      <button id="compareTab" aria-selected="true">Compare</button>
+      <button id="partTab" aria-selected="false">Part–Whole</button>
+      <button id="settingsBtn">Settings</button>
+      <button id="parentBtn">Parent</button>
+    </nav>
+  </header>
+  <main>
+    <div id="problem-text"></div>
+    <div id="visual-switcher" aria-label="Choose visual">
+      <button data-visual="bar" class="active">Bar Model</button>
+      <button data-visual="line">Number Line</button>
+      <button data-visual="objects">Objects</button>
+    </div>
+    <div id="visual-area"></div>
+    <div id="equation-display" aria-live="polite"></div>
+    <div class="control-row">
+      <label for="answerInput" class="visually-hidden">Answer</label>
+      <input id="answerInput" type="number" aria-label="Your answer" />
+      <button id="checkBtn">Check</button>
+      <button id="hintBtn">Hint</button>
+      <button id="eqnBtn">Show equation</button>
+      <button id="nextBtn" disabled>Next</button>
+      <button id="ttsBtn" title="Read problem">🔊</button>
+    </div>
+    <div id="mascot" aria-live="polite"></div>
+  </main>
+  <footer>
+    <button id="contrastToggle">High contrast</button>
+  </footer>
+  <!-- Settings Panel -->
+  <section id="settingsPanel" class="panel" aria-label="Settings">
+    <h2>Settings</h2>
+    <label>Number range (min–max):
+      <div style="display:flex; gap:0.5rem;">
+        <input id="rangeMin" type="number" min="0" max="100" />
+        <input id="rangeMax" type="number" min="1" max="100" />
+      </div>
+    </label>
+    <label>Lock visual to:
+      <select id="visualLock">
+        <option value="any">Any</option>
+        <option value="bar">Bar Model</option>
+        <option value="line">Number Line</option>
+        <option value="objects">Objects</option>
+      </select>
+    </label>
+    <label>Choose object emoji:
+      <select id="emojiChoice">
+        <option value="🍒">🍒 cherries</option>
+        <option value="🍎">🍎 apples</option>
+        <option value="⭐">⭐ stars</option>
+      </select>
+    </label>
+    <label><input type="checkbox" id="ttsToggle"> Enable text‑to‑speech</label>
+    <button id="printBtn">Create 3 practice problems</button>
+    <button id="resetBtn">Reset progress</button>
+    <button id="closeSettings">Close</button>
+  </section>
+  <!-- Parent Panel -->
+  <section id="parentPanel" class="panel" aria-label="Parent view">
+    <h2>Parent View</h2>
+    <div id="parentStats"></div>
+    <svg class="sparkline" id="sparkline" viewBox="0 0 100 20"></svg>
+    <button id="closeParent">Close</button>
+  </section>
+  <script>
+  (() => {
+    'use strict';
+    /*
+      Math Buddy JavaScript
+      This script defines the core state, problem generators, rendering functions,
+      event handlers and adaptivity logic.  It is intentionally verbose for
+      clarity and future extension.  All persistent settings live in
+      localStorage under the key defined below.
+    */
+    const PROGRESS_KEY = 'mathBuddyProgressV1';
+    const LABEL_PAIRS = [
+      ['bowl', 'plate'],
+      ['red stickers', 'blue stickers'],
+      ['dogs', 'cats'],
+      ['books', 'notebooks'],
+      ['marbles', 'blocks']
+    ];
+    const EMOJI_OPTIONS = ['🍒','🍎','⭐'];
+    const DEFAULT_EMOJI = '🍒';
+    const VISUAL_TYPES = ['bar','line','objects'];
+    const BAR_MAX_WIDTH = 300; // maximum width (px) representing max range value
+    // Global state
+    let state = {
+      module: 'compare',
+      visual: 'bar',
+      lockedVisual: 'any',
+      rangeMin: 0,
+      rangeMax: 50,
+      adaptLevel: 0,
+      problem: null,
+      hintsUsed: 0,
+      showEquation: false,
+      answerStartTime: null,
+      emoji: DEFAULT_EMOJI,
+      ttsEnabled: false,
+      streak: 0,
+      answers: [] // {module, correct, time}
+    };
+    // Flag to deliver seed example on first run
+    let firstProblemShown = false;
+
+    function loadProgress() {
+      const data = localStorage.getItem(PROGRESS_KEY);
+      if (data) {
+        try {
+          const saved = JSON.parse(data);
+          Object.assign(state, saved);
+        } catch (e) {
+          console.warn('Failed to parse progress', e);
+        }
+      }
+    }
+    function saveProgress() {
+      // Do not save problem or hints to storage
+      const {problem, hintsUsed, answerStartTime, ...persist} = state;
+      localStorage.setItem(PROGRESS_KEY, JSON.stringify(persist));
+    }
+    // Utility to pick a random item
+    function randomChoice(arr) {
+      return arr[Math.floor(Math.random() * arr.length)];
+    }
+    // Generate a random integer between min and max inclusive
+    function randInt(min, max) {
+      return Math.floor(Math.random() * (max - min + 1)) + min;
+    }
+    // Create the seed comparison problem as required
+    function generateSeedCompare() {
+      const A_total = 35;
+      const B_total = 18;
+      const K = 17;
+      const labels = ['bowl', 'plate'];
+      const relation = 'A = B + K';
+      const text = `There are ${A_total} ${state.emoji === '🍒' ? 'cherries' : 'objects'} in a ${labels[0]}. There are ${K} more ${state.emoji === '🍒' ? 'cherries' : 'objects'} in the ${labels[0]} than on a ${labels[1]}. How many ${state.emoji === '🍒' ? 'cherries' : 'objects'} are on the ${labels[1]}?`;
+      return {
+        module: 'compare', labels, A_total, B_total, K, relation,
+        unknown: 'B',
+        text,
+        equationPattern: 'B + 17 = 35',
+        equationSolved: 'B = 35 - 17 = 18',
+        answer: 18
+      };
+    }
+    // Generate a comparison problem based on current settings and adaptivity
+    function generateCompareProblem() {
+      const min = state.rangeMin;
+      const max = state.rangeMax;
+      // Randomly choose label pair
+      const labels = randomChoice(LABEL_PAIRS);
+      // Choose whether we have "more than" or "fewer than" phrasing
+      const fewer = Math.random() < 0.3; // 30% chance to use "fewer"
+      // Determine unknown (A or B)
+      const unknown = Math.random() < 0.5 ? 'B' : 'A';
+      // Choose difference K (2..30) but ensure within range
+      let K = randInt(2, Math.min(30, Math.floor((max - min) / 2))); // difference <= half range to avoid extremes
+      // Occasionally choose round numbers (multiple of 5)
+      if (Math.random() < 0.2) {
+        K = Math.min(30, Math.floor((Math.random() * 5) + 1) * 5);
+      }
+      let A_total, B_total;
+      let relation;
+      if (!fewer) {
+        // A more than B: A = B + K
+        if (unknown === 'B') {
+          // Unknown is B; choose A and K; compute B
+          A_total = randInt(min + K, max);
+          B_total = A_total - K;
+          relation = 'A = B + K';
+        } else {
+          // Unknown is A; choose B and K; compute A
+          B_total = randInt(min, max - K);
+          A_total = B_total + K;
+          relation = 'A = B + K';
+        }
+      } else {
+        // A fewer than B: A = B - K (so B = A + K)
+        if (unknown === 'B') {
+          // Unknown is B; choose A and K; compute B = A + K
+          A_total = randInt(min, max - K);
+          B_total = A_total + K;
+          relation = 'A = B - K';
+        } else {
+          // Unknown is A; choose B and K; compute A = B - K
+          B_total = randInt(min + K, max);
+          A_total = B_total - K;
+          relation = 'A = B - K';
+        }
+      }
+      // Compose problem text
+      let text;
+      const itemName = state.emoji === '🍒' ? 'cherries' : (state.emoji === '🍎' ? 'apples' : 'stars');
+      if (!fewer) {
+          if (unknown === 'B') {
+            text = `There are ${A_total} ${itemName} on the ${labels[0]}. That is ${K} more than the ${labels[1]}. How many ${itemName} are on the ${labels[1]}?`;
+          } else {
+            text = `There are ${B_total} ${itemName} on the ${labels[1]}. The ${labels[0]} has ${K} more than the ${labels[1]}. How many ${itemName} are on the ${labels[0]}?`;
+          }
+      } else {
+          if (unknown === 'B') {
+            text = `There are ${A_total} ${itemName} on the ${labels[0]}. That is ${K} fewer than the ${labels[1]}. How many ${itemName} are on the ${labels[1]}?`;
+          } else {
+            text = `There are ${B_total} ${itemName} on the ${labels[1]}. The ${labels[0]} has ${K} fewer than the ${labels[1]}. How many ${itemName} are on the ${labels[0]}?`;
+          }
+      }
+      // Determine equation pattern and solved equation
+      let equationPattern, equationSolved, answer;
+      if (!fewer) {
+        // A = B + K
+        if (unknown === 'B') {
+          equationPattern = `B + ${K} = ${A_total}`;
+          answer = B_total;
+          equationSolved = `B = ${A_total} - ${K} = ${answer}`;
+        } else {
+          equationPattern = `${B_total} + ${K} = A`;
+          answer = A_total;
+          equationSolved = `A = ${B_total} + ${K} = ${answer}`;
+        }
+      } else {
+        // relation A = B - K
+        if (unknown === 'B') {
+          equationPattern = `A + ${K} = B`;
+          answer = B_total;
+          equationSolved = `B = ${A_total} + ${K} = ${answer}`;
+        } else {
+          equationPattern = `${B_total} - ${K} = A`;
+          answer = A_total;
+          equationSolved = `A = ${B_total} - ${K} = ${answer}`;
+        }
+      }
+      return {
+        module: 'compare', labels, A_total, B_total, K, relation,
+        unknown,
+        fewer,
+        text,
+        equationPattern,
+        equationSolved,
+        answer
+      };
+    }
+    // Generate a part–whole problem
+    function generatePartProblem() {
+      const min = state.rangeMin;
+      const max = state.rangeMax;
+      // pick two labels
+      const labels = randomChoice(LABEL_PAIRS);
+      // choose unknown: part1, part2 or whole
+      const unknownOptions = ['part1','part2','whole'];
+      const unknown = randomChoice(unknownOptions);
+      // choose total and parts
+      let part1, part2, whole;
+      if (unknown === 'part1') {
+        part2 = randInt(Math.max(1, min), Math.max(1, Math.min(max, Math.floor(max/2))));
+        whole = randInt(part2 + 1, max);
+        part1 = whole - part2;
+      } else if (unknown === 'part2') {
+        part1 = randInt(Math.max(1, min), Math.max(1, Math.min(max, Math.floor(max/2))));
+        whole = randInt(part1 + 1, max);
+        part2 = whole - part1;
+      } else {
+        // unknown whole
+        part1 = randInt(Math.max(1, min), Math.max(1, Math.floor((max - min)/2)));
+        part2 = randInt(Math.max(1, min), Math.max(1, Math.floor((max - min)/2)));
+        whole = part1 + part2;
+        if (whole > max) {
+          // scale down
+          whole = max;
+          const ratio = whole / (part1 + part2);
+          part1 = Math.round(part1 * ratio);
+          part2 = whole - part1;
+        }
+      }
+      // ensure parts positive
+      part1 = Math.max(1, part1);
+      part2 = Math.max(1, part2);
+      whole = Math.min(max, whole);
+      // Compose text
+      const itemName = state.emoji === '🍒' ? 'cherries' : (state.emoji === '🍎' ? 'apples' : 'stars');
+      let text;
+      if (unknown === 'whole') {
+        text = `There are ${part1} ${itemName} on the ${labels[0]} and ${part2} on the ${labels[1]}. How many ${itemName} are there in all?`;
+      } else if (unknown === 'part1') {
+        text = `There are some ${itemName} on the ${labels[0]} and ${part2} on the ${labels[1]}. In total there are ${whole} ${itemName}. How many are on the ${labels[0]}?`;
+      } else {
+        text = `There are ${part1} ${itemName} on the ${labels[0]} and some on the ${labels[1]}. In total there are ${whole} ${itemName}. How many are on the ${labels[1]}?`;
+      }
+      // Determine equation pattern and solved equation
+      let equationPattern, equationSolved, answer;
+      if (unknown === 'whole') {
+        equationPattern = `${part1} + ${part2} = ?`;
+        answer = whole;
+        equationSolved = `${part1} + ${part2} = ${whole}`;
+      } else if (unknown === 'part1') {
+        equationPattern = `? + ${part2} = ${whole}`;
+        answer = part1;
+        equationSolved = `${whole} - ${part2} = ${part1}`;
+      } else {
+        equationPattern = `${part1} + ? = ${whole}`;
+        answer = part2;
+        equationSolved = `${whole} - ${part1} = ${part2}`;
+      }
+      return {
+        module: 'part', labels, part1, part2, whole, unknown, text,
+        equationPattern, equationSolved, answer
+      };
+    }
+    // Render problem to the page
+    function renderProblem(p) {
+      state.problem = p;
+      state.hintsUsed = 0;
+      state.showEquation = false;
+      state.answerStartTime = Date.now();
+      // update problem text
+      document.getElementById('problem-text').textContent = p.text;
+      // reset inputs and displays
+      document.getElementById('answerInput').value = '';
+      document.getElementById('answerInput').focus();
+      document.getElementById('equation-display').textContent = '';
+      document.getElementById('nextBtn').disabled = true;
+      document.getElementById('eqnBtn').textContent = 'Show equation';
+      // update TTS button
+      document.getElementById('ttsBtn').style.display = state.ttsEnabled ? 'inline-block' : 'none';
+      // update visual area
+      renderVisual();
+      // clear mascot message
+      setMascot('');
+    }
+    // Draw the selected visual representation
+    function renderVisual() {
+      const area = document.getElementById('visual-area');
+      area.innerHTML = '';
+      const p = state.problem;
+      if (!p) return;
+      if (state.visual === 'bar') {
+        area.appendChild(drawBarModel(p));
+      } else if (state.visual === 'line') {
+        area.appendChild(drawNumberLine(p));
+      } else {
+        area.appendChild(drawObjects(p));
+      }
+    }
+    // Bar model renderer with drag handle for unknown
+    function drawBarModel(p) {
+      const svgNS = 'http://www.w3.org/2000/svg';
+      const maxVal = state.rangeMax;
+      const svg = document.createElementNS(svgNS, 'svg');
+      svg.setAttribute('width', '100%');
+      svg.setAttribute('height', '120');
+      // compute widths proportionally
+      let A_width, B_width, diff_width;
+      if (p.module === 'compare') {
+        A_width = (p.A_total / maxVal) * BAR_MAX_WIDTH;
+        B_width = (p.B_total / maxVal) * BAR_MAX_WIDTH;
+        diff_width = Math.abs(A_width - B_width);
+      } else {
+        // part–whole: show parts and whole
+        let part1, part2, whole;
+        if (p.module === 'part') {
+          part1 = (p.part1 / maxVal) * BAR_MAX_WIDTH;
+          part2 = (p.part2 / maxVal) * BAR_MAX_WIDTH;
+          whole = (p.whole / maxVal) * BAR_MAX_WIDTH;
+        }
+        A_width = whole;
+        B_width = part1;
+        diff_width = part2;
+      }
+      // bars drawn at y positions
+      const barHeight = 20;
+      const gap = 10;
+      // unknown bar index depends on problem
+      let unknownBar = null;
+      if (p.module === 'compare') {
+        unknownBar = p.unknown === 'A' ? 'A' : 'B';
+      } else {
+        unknownBar = p.unknown === 'part1' ? 'B' : (p.unknown === 'part2' ? 'diff' : 'A');
+      }
+      // function to create bar rect
+      function createBar(x, y, width, color, label) {
+        const g = document.createElementNS(svgNS, 'g');
+        const rect = document.createElementNS(svgNS, 'rect');
+        rect.setAttribute('x', x);
+        rect.setAttribute('y', y);
+        rect.setAttribute('width', width);
+        rect.setAttribute('height', barHeight);
+        rect.setAttribute('fill', color);
+        rect.setAttribute('rx', 4);
+        rect.setAttribute('ry', 4);
+        g.appendChild(rect);
+        // label text above
+        const text = document.createElementNS(svgNS, 'text');
+        text.setAttribute('x', x + width / 2);
+        text.setAttribute('y', y - 5);
+        text.setAttribute('text-anchor', 'middle');
+        text.setAttribute('font-size', '12');
+        text.setAttribute('fill', varToColor('--text'));
+        text.textContent = label;
+        g.appendChild(text);
+        return {g, rect};
+      }
+      // Helper to convert CSS variable to hex
+      function varToColor(name) {
+        return getComputedStyle(document.documentElement).getPropertyValue(name).trim();
+      }
+      // y positions: first bar (A or whole) top, second bar (B or part1) next, diff bar below if applicable
+      const yStart = 40;
+      let bars = [];
+      if (p.module === 'compare') {
+        // first draw bigger bar (max of A,B) and second bar; diff overlay if difference >0
+        const maxWidth = Math.max(A_width, B_width);
+        // Determine x offset to center bars within BAR_MAX_WIDTH
+        const xOffset = (BAR_MAX_WIDTH - maxWidth) / 2 + 10; // add margin left 10
+        // Draw A bar
+        const a = createBar(xOffset, yStart, A_width, varToColor('--barA'), `${p.labels[0]} (${p.A_total})`);
+        svg.appendChild(a.g);
+        // Draw B bar below
+        const b = createBar(xOffset, yStart + barHeight + gap, B_width, varToColor('--barB'), `${p.labels[1]} (${p.B_total})`);
+        svg.appendChild(b.g);
+        bars = {A: a, B: b};
+        // draw difference indicator if values differ
+        if (A_width !== B_width) {
+          const diffX = xOffset + Math.min(A_width, B_width);
+          const diffBar = document.createElementNS(svgNS, 'rect');
+          diffBar.setAttribute('x', diffX);
+          diffBar.setAttribute('y', yStart + (A_width > B_width ? 0 : barHeight + gap));
+          diffBar.setAttribute('width', diff_width);
+          diffBar.setAttribute('height', barHeight);
+          diffBar.setAttribute('fill', varToColor('--barDiff'));
+          svg.appendChild(diffBar);
+          // label difference
+          const diffText = document.createElementNS(svgNS, 'text');
+          diffText.setAttribute('x', diffX + diff_width / 2);
+          diffText.setAttribute('y', (A_width > B_width ? yStart : yStart + barHeight + gap) + barHeight / 2 + 5);
+          diffText.setAttribute('text-anchor', 'middle');
+          diffText.setAttribute('font-size', '12');
+          diffText.setAttribute('fill', varToColor('--text'));
+          diffText.textContent = `+${p.K}`;
+          svg.appendChild(diffText);
+        }
+      } else {
+        // part–whole: show whole bar on top and parts stacked below
+        const maxWidth = Math.max(A_width, B_width + diff_width);
+        const xOffset = (BAR_MAX_WIDTH - maxWidth) / 2 + 10;
+        const wholeBar = createBar(xOffset, yStart, A_width, varToColor('--barA'), `${p.labels[0]} + ${p.labels[1]} (${p.whole})`);
+        svg.appendChild(wholeBar.g);
+        // part1
+        const part1Bar = createBar(xOffset, yStart + barHeight + gap, B_width, varToColor('--barB'), `${p.labels[0]} (${p.part1})`);
+        svg.appendChild(part1Bar.g);
+        // part2
+        const part2Bar = createBar(xOffset + B_width, yStart + barHeight + gap, diff_width, varToColor('--barDiff'), `${p.labels[1]} (${p.part2})`);
+        svg.appendChild(part2Bar.g);
+        bars = {A: wholeBar, B: part1Bar, diff: part2Bar};
+      }
+      // Draggable handle for unknown bar (only bar and line visuals)
+      // we allow dragging width horizontally to adjust guess; update answer input accordingly
+      let dragData = null;
+      function onDown(e, barKey) {
+        e.preventDefault();
+        dragData = {barKey, startX: e.clientX, origWidth: parseFloat(bars[barKey].rect.getAttribute('width'))};
+        window.addEventListener('mousemove', onMove);
+        window.addEventListener('mouseup', onUp);
+      }
+      function onMove(e) {
+        if (!dragData) return;
+        const dx = e.clientX - dragData.startX;
+        let newWidth = dragData.origWidth + dx;
+        newWidth = Math.max(10, Math.min(BAR_MAX_WIDTH, newWidth));
+        bars[dragData.barKey].rect.setAttribute('width', newWidth);
+        // adjust label position
+        const textElem = bars[dragData.barKey].g.querySelector('text');
+        textElem.setAttribute('x', parseFloat(bars[dragData.barKey].rect.getAttribute('x')) + newWidth / 2);
+        // compute guessed value proportional to rangeMax
+        const guessValue = Math.round((newWidth / BAR_MAX_WIDTH) * state.rangeMax);
+        // update answer input accordingly (when dragging unknown bar)
+        if (dragData.barKey === 'A') {
+          if (state.problem.module === 'compare') {
+            document.getElementById('answerInput').value = guessValue;
+            // show equation update (optional)
+          } else {
+            // part–whole unknown whole
+            document.getElementById('answerInput').value = guessValue;
+          }
+        } else if (dragData.barKey === 'B') {
+          document.getElementById('answerInput').value = guessValue;
+        } else if (dragData.barKey === 'diff') {
+          document.getElementById('answerInput').value = guessValue;
+        }
+      }
+      function onUp() {
+        dragData = null;
+        window.removeEventListener('mousemove', onMove);
+        window.removeEventListener('mouseup', onUp);
+      }
+      // Attach handles if unknown corresponds to A, B or diff
+      if (unknownBar && bars[unknownBar]) {
+        const handle = document.createElementNS(svgNS, 'circle');
+        const rect = bars[unknownBar].rect;
+        const x = parseFloat(rect.getAttribute('x')) + parseFloat(rect.getAttribute('width'));
+        const y = parseFloat(rect.getAttribute('y')) + barHeight / 2;
+        handle.setAttribute('cx', x);
+        handle.setAttribute('cy', y);
+        handle.setAttribute('r', 6);
+        handle.setAttribute('fill', varToColor('--accent'));
+        handle.setAttribute('cursor', 'ew-resize');
+        // update handle position on drag as well
+        function updateHandle() {
+          const newX = parseFloat(rect.getAttribute('x')) + parseFloat(rect.getAttribute('width'));
+          handle.setAttribute('cx', newX);
+        }
+        rect.addEventListener('widthChange', updateHandle);
+        handle.addEventListener('mousedown', (e) => onDown(e, unknownBar));
+        // On move update handle position
+        window.addEventListener('mousemove', updateHandle);
+        svg.appendChild(handle);
+      }
+      return svg;
+    }
+    // Number line renderer with draggable marker
+    function drawNumberLine(p) {
+      const svgNS = 'http://www.w3.org/2000/svg';
+      const maxVal = state.rangeMax;
+      const height = 80;
+      const width = BAR_MAX_WIDTH + 40;
+      const svg = document.createElementNS(svgNS, 'svg');
+      svg.setAttribute('width', '100%');
+      svg.setAttribute('height', height);
+      const lineY = 40;
+      // Draw base line
+      const line = document.createElementNS(svgNS, 'line');
+      line.setAttribute('x1', 20);
+      line.setAttribute('y1', lineY);
+      line.setAttribute('x2', 20 + BAR_MAX_WIDTH);
+      line.setAttribute('y2', lineY);
+      line.setAttribute('stroke', getComputedStyle(document.documentElement).getPropertyValue('--tick'));
+      line.setAttribute('stroke-width', '2');
+      svg.appendChild(line);
+      // Draw ticks every 10 units
+      const ticks = Math.floor(maxVal / 10);
+      for (let i = 0; i <= ticks; i++) {
+        const x = 20 + (i * 10 / maxVal) * BAR_MAX_WIDTH;
+        const tick = document.createElementNS(svgNS, 'line');
+        tick.setAttribute('x1', x);
+        tick.setAttribute('y1', lineY - 5);
+        tick.setAttribute('x2', x);
+        tick.setAttribute('y2', lineY + 5);
+        tick.setAttribute('stroke', getComputedStyle(document.documentElement).getPropertyValue('--tick'));
+        tick.setAttribute('stroke-width', '1');
+        svg.appendChild(tick);
+        const label = document.createElementNS(svgNS, 'text');
+        label.setAttribute('x', x);
+        label.setAttribute('y', lineY + 20);
+        label.setAttribute('text-anchor', 'middle');
+        label.setAttribute('font-size', '10');
+        label.setAttribute('fill', getComputedStyle(document.documentElement).getPropertyValue('--text'));
+        label.textContent = i * 10;
+        svg.appendChild(label);
+      }
+      // Draw known points and difference arrow for compare module
+      let markerValue;
+      if (p.module === 'compare') {
+        // Determine positions of A and B on line
+        const A_x = 20 + (p.A_total / maxVal) * BAR_MAX_WIDTH;
+        const B_x = 20 + (p.B_total / maxVal) * BAR_MAX_WIDTH;
+        // Draw markers for A and B
+        const markerA = document.createElementNS(svgNS, 'circle');
+        markerA.setAttribute('cx', A_x);
+        markerA.setAttribute('cy', lineY);
+        markerA.setAttribute('r', 5);
+        markerA.setAttribute('fill', getComputedStyle(document.documentElement).getPropertyValue('--barA'));
+        svg.appendChild(markerA);
+        const labelA = document.createElementNS(svgNS, 'text');
+        labelA.setAttribute('x', A_x);
+        labelA.setAttribute('y', lineY - 10);
+        labelA.setAttribute('text-anchor', 'middle');
+        labelA.setAttribute('font-size', '10');
+        labelA.setAttribute('fill', getComputedStyle(document.documentElement).getPropertyValue('--text'));
+        labelA.textContent = `${p.labels[0]} (${p.A_total})`;
+        svg.appendChild(labelA);
+        const markerB = document.createElementNS(svgNS, 'circle');
+        markerB.setAttribute('cx', B_x);
+        markerB.setAttribute('cy', lineY);
+        markerB.setAttribute('r', 5);
+        markerB.setAttribute('fill', getComputedStyle(document.documentElement).getPropertyValue('--barB'));
+        svg.appendChild(markerB);
+        const labelB = document.createElementNS(svgNS, 'text');
+        labelB.setAttribute('x', B_x);
+        labelB.setAttribute('y', lineY + 20);
+        labelB.setAttribute('text-anchor', 'middle');
+        labelB.setAttribute('font-size', '10');
+        labelB.setAttribute('fill', getComputedStyle(document.documentElement).getPropertyValue('--text'));
+        labelB.textContent = `${p.labels[1]} (${p.B_total})`;
+        svg.appendChild(labelB);
+        // Draw arrow for difference (K) between smaller and larger
+        const startX = Math.min(A_x, B_x);
+        const endX = Math.max(A_x, B_x);
+        const arrow = document.createElementNS(svgNS, 'line');
+        arrow.setAttribute('x1', startX);
+        arrow.setAttribute('y1', lineY - 15);
+        arrow.setAttribute('x2', endX);
+        arrow.setAttribute('y2', lineY - 15);
+        arrow.setAttribute('stroke', getComputedStyle(document.documentElement).getPropertyValue('--barDiff'));
+        arrow.setAttribute('stroke-width', '2');
+        svg.appendChild(arrow);
+        // arrow head
+        const arrowHead = document.createElementNS(svgNS, 'polygon');
+        arrowHead.setAttribute('points', `${endX},${lineY - 15} ${endX - 5},${lineY - 18} ${endX - 5},${lineY - 12}`);
+        arrowHead.setAttribute('fill', getComputedStyle(document.documentElement).getPropertyValue('--barDiff'));
+        svg.appendChild(arrowHead);
+        const arrowText = document.createElementNS(svgNS, 'text');
+        arrowText.setAttribute('x', (startX + endX) / 2);
+        arrowText.setAttribute('y', lineY - 20);
+        arrowText.setAttribute('text-anchor', 'middle');
+        arrowText.setAttribute('font-size', '10');
+        arrowText.setAttribute('fill', getComputedStyle(document.documentElement).getPropertyValue('--text'));
+        arrowText.textContent = `+${p.K}`;
+        svg.appendChild(arrowText);
+        // Determine which is unknown
+        markerValue = p.unknown === 'A' ? p.A_total : p.B_total;
+      } else {
+        // part–whole: display parts on line
+        const part1_x = 20 + (p.part1 / maxVal) * BAR_MAX_WIDTH;
+        const part2_x = 20 + (p.part2 / maxVal) * BAR_MAX_WIDTH;
+        const whole_x = 20 + (p.whole / maxVal) * BAR_MAX_WIDTH;
+        // markers
+        const markers = [
+          {x: part1_x, color: '--barB', label: `${p.labels[0]} (${p.part1})`},
+          {x: part2_x, color: '--barDiff', label: `${p.labels[1]} (${p.part2})`},
+          {x: whole_x, color: '--barA', label: `Total (${p.whole})`}
+        ];
+        markers.forEach(m => {
+          const c = document.createElementNS(svgNS, 'circle');
+          c.setAttribute('cx', m.x);
+          c.setAttribute('cy', lineY);
+          c.setAttribute('r', 5);
+          c.setAttribute('fill', getComputedStyle(document.documentElement).getPropertyValue(m.color));
+          svg.appendChild(c);
+          const t = document.createElementNS(svgNS, 'text');
+          t.setAttribute('x', m.x);
+          t.setAttribute('y', lineY + 20);
+          t.setAttribute('text-anchor', 'middle');
+          t.setAttribute('font-size', '10');
+          t.setAttribute('fill', getComputedStyle(document.documentElement).getPropertyValue('--text'));
+          t.textContent = m.label;
+          svg.appendChild(t);
+        });
+        // unknown positions
+        if (p.unknown === 'whole') {
+          markerValue = p.whole;
+        } else if (p.unknown === 'part1') {
+          markerValue = p.part1;
+        } else {
+          markerValue = p.part2;
+        }
+      }
+      // Draggable marker to show student guess
+      const marker = document.createElementNS(svgNS, 'circle');
+      function valueToX(val) {
+        return 20 + (val / maxVal) * BAR_MAX_WIDTH;
+      }
+      let guessVal = markerValue;
+      marker.setAttribute('cx', valueToX(guessVal));
+      marker.setAttribute('cy', lineY);
+      marker.setAttribute('r', 8);
+      marker.setAttribute('fill', getComputedStyle(document.documentElement).getPropertyValue('--accent'));
+      marker.setAttribute('cursor', 'ew-resize');
+      svg.appendChild(marker);
+      // label above marker for unknown
+      const markerLabel = document.createElementNS(svgNS, 'text');
+      markerLabel.setAttribute('x', valueToX(guessVal));
+      markerLabel.setAttribute('y', lineY - 10);
+      markerLabel.setAttribute('text-anchor', 'middle');
+      markerLabel.setAttribute('font-size', '10');
+      markerLabel.setAttribute('fill', getComputedStyle(document.documentElement).getPropertyValue('--text'));
+      markerLabel.textContent = '?';
+      svg.appendChild(markerLabel);
+      // Dragging logic
+      let dragging = false;
+      marker.addEventListener('mousedown', (e) => {
+        e.preventDefault();
+        dragging = true;
+      });
+      svg.addEventListener('mousemove', (e) => {
+        if (!dragging) return;
+        const rect = svg.getBoundingClientRect();
+        let x = e.clientX - rect.left;
+        // constrain x to line
+        x = Math.max(20, Math.min(20 + BAR_MAX_WIDTH, x));
+        marker.setAttribute('cx', x);
+        markerLabel.setAttribute('x', x);
+        // compute value
+        const val = Math.round(((x - 20) / BAR_MAX_WIDTH) * maxVal);
+        guessVal = val;
+        markerLabel.textContent = val;
+        // update answer input
+        document.getElementById('answerInput').value = val;
+      });
+      window.addEventListener('mouseup', () => {
+        if (dragging) {
+          dragging = false;
+        }
+      });
+      // arrow key support
+      svg.addEventListener('keydown', (e) => {
+        if (e.key === 'ArrowLeft' || e.key === 'ArrowDown') {
+          guessVal = Math.max(state.rangeMin, guessVal - 1);
+        } else if (e.key === 'ArrowRight' || e.key === 'ArrowUp') {
+          guessVal = Math.min(state.rangeMax, guessVal + 1);
+        } else {
+          return;
+        }
+        const newX = valueToX(guessVal);
+        marker.setAttribute('cx', newX);
+        markerLabel.setAttribute('x', newX);
+        markerLabel.textContent = guessVal;
+        document.getElementById('answerInput').value = guessVal;
+        e.preventDefault();
+      });
+      svg.setAttribute('tabindex', '0');
+      return svg;
+    }
+    // Objects renderer
+    function drawObjects(p) {
+      const container = document.createElement('div');
+      container.style.display = 'flex';
+      container.style.flexDirection = 'column';
+      container.style.alignItems = 'flex-start';
+      container.style.fontSize = '24px';
+      container.style.lineHeight = '32px';
+      // For compare: show A and B objects; highlight difference
+      function renderRow(label, count, highlightCount) {
+        const row = document.createElement('div');
+        row.style.marginBottom = '4px';
+        const title = document.createElement('span');
+        title.style.fontWeight = 'bold';
+        title.textContent = `${label}: `;
+        row.appendChild(title);
+        // group into tens
+        let remaining = count;
+        let groups = [];
+        while (remaining > 0) {
+          const groupSize = Math.min(10, remaining);
+          groups.push(groupSize);
+          remaining -= groupSize;
+        }
+        groups.forEach((gSize, idx) => {
+          const groupSpan = document.createElement('span');
+          for (let i = 0; i < gSize; i++) {
+            const span = document.createElement('span');
+            span.textContent = state.emoji;
+            // highlight if difference
+            const absoluteIndex = (groups.slice(0, idx).reduce((a,b) => a+b, 0) + i + 1);
+            if (highlightCount && absoluteIndex > count - highlightCount) {
+              span.style.opacity = '0.3';
+            }
+            groupSpan.appendChild(span);
+          }
+          // collapse groups beyond 5 groups by showing number instead of emojis
+          if (groups.length > 5 && idx >= 5) {
+            // show collapsed group
+            groupSpan.textContent = ' +' + (groups.length - 5) * 10;
+            groupSpan.style.marginLeft = '4px';
+            groupSpan.style.fontWeight = 'bold';
+            groupSpan.style.fontSize = '16px';
+            // break out of loop
+            row.appendChild(groupSpan);
+            return;
+          }
+          row.appendChild(groupSpan);
+        });
+        return row;
+      }
+      if (p.module === 'compare') {
+        // highlight difference portion on larger set
+        if (p.A_total >= p.B_total) {
+          container.appendChild(renderRow(`${p.labels[0]} (${p.A_total})`, p.A_total, p.A_total - p.B_total));
+          container.appendChild(renderRow(`${p.labels[1]} (${p.B_total})`, p.B_total, 0));
+        } else {
+          container.appendChild(renderRow(`${p.labels[0]} (${p.A_total})`, p.A_total, 0));
+          container.appendChild(renderRow(`${p.labels[1]} (${p.B_total})`, p.B_total, p.B_total - p.A_total));
+        }
+      } else {
+        // part–whole: show parts and whole
+        container.appendChild(renderRow(`${p.labels[0]} (${p.part1})`, p.part1, 0));
+        container.appendChild(renderRow(`${p.labels[1]} (${p.part2})`, p.part2, 0));
+        container.appendChild(renderRow(`Total (${p.whole})`, p.whole, 0));
+      }
+      return container;
+    }
+    // Show equation pattern or solved equation
+    function updateEquationDisplay() {
+      const div = document.getElementById('equation-display');
+      if (!state.showEquation) {
+        div.textContent = '';
+        return;
+      }
+      div.textContent = `${state.problem.equationPattern} → ${state.problem.equationSolved}`;
+    }
+    // Mascot message helper
+    function setMascot(msg, type = '') {
+      const mascot = document.getElementById('mascot');
+      if (!msg) {
+        mascot.textContent = '';
+        return;
+      }
+      let emoji;
+      if (type === 'error') emoji = '😕';
+      else if (type === 'success') emoji = '😊';
+      else emoji = '🙂';
+      mascot.textContent = `${emoji} ${msg}`;
+    }
+    // Check the answer and provide feedback
+    function checkAnswer() {
+      const input = document.getElementById('answerInput');
+      const value = parseInt(input.value, 10);
+      if (isNaN(value)) {
+        setMascot('Please enter a number.', 'error');
+        return;
+      }
+      const correct = value === state.problem.answer;
+      const timeTaken = (Date.now() - state.answerStartTime) / 1000;
+      state.answers.push({module: state.module, correct, time: timeTaken});
+      if (state.answers.length > 20) state.answers.shift();
+      if (correct) {
+        setMascot('Great job! You got it.', 'success');
+        state.streak++;
+        // adaptivity: after 3 in a row, increase range (if under 100)
+        if (state.streak >= 3 && state.rangeMax < 100) {
+          state.rangeMin = 51;
+          state.rangeMax = 100;
+        }
+        document.getElementById('nextBtn').disabled = false;
+        document.getElementById('checkBtn').disabled = true;
+      } else {
+        setMascot('Not quite. Try again!', 'error');
+        state.streak = 0;
+        // adaptivity: after 2 misses, lower range
+        const incorrectCount = state.answers.slice(-2).filter(a => !a.correct).length;
+        if (incorrectCount >= 2 && state.rangeMin > 0) {
+          state.rangeMin = 0;
+          state.rangeMax = 50;
+        }
+        // show misconception check
+        const wrongMsg = detectMisconception(value, state.problem);
+        if (wrongMsg) setMascot(wrongMsg, 'error');
+      }
+      // disable answer input after correct
+      if (correct) input.setAttribute('disabled', 'disabled');
+      else input.removeAttribute('disabled');
+      // update parent stats
+      updateParentStats();
+      saveProgress();
+    }
+    function detectMisconception(val, p) {
+      // For compare: check if student added when needed subtract or vice versa
+      if (p.module === 'compare') {
+        if (p.fewer) {
+          // relation: A = B - K
+          if (p.unknown === 'B') {
+            // correct answer = A + K; misconception: subtract
+            if (val === p.A_total - p.K) return 'Remember: there are fewer on the first. You need to add K to get the other.';
+          } else {
+            // unknown A = B - K; misconception: add
+            if (val === p.B_total + p.K) return 'Check the relation: if something is fewer, subtract the difference.';
+          }
+        } else {
+          // relation: A = B + K
+          if (p.unknown === 'B') {
+            // correct answer = A - K; misconception: add
+            if (val === p.A_total + p.K) return 'It looks like you added. Try subtracting the difference.';
+          } else {
+            // unknown A = B + K; misconception: subtract
+            if (val === p.B_total - p.K) return 'You subtracted when you needed to add the difference.';
+          }
+        }
+      } else {
+        // part–whole misconceptions: adding vs subtracting
+        if (p.unknown === 'whole') {
+          if (val === Math.abs(p.part1 - p.part2)) return 'To find the whole, add the parts together.';
+        } else {
+          // unknown part: should subtract
+          if (val === p.part1 + p.part2) return 'To find the missing part, subtract the known part from the total.';
+        }
+      }
+      return '';
+    }
+    // Provide a hint
+    function provideHint() {
+      const hints = [];
+      if (state.problem.module === 'compare') {
+        // first hint: equation pattern
+        hints.push(state.problem.equationPattern);
+        // second hint: operation message
+        if (state.problem.fewer) {
+          if (state.problem.unknown === 'B') hints.push(`Add ${state.problem.K} to ${state.problem.labels[0]}`);
+          else hints.push(`Subtract ${state.problem.K} from ${state.problem.labels[1]}`);
+        } else {
+          if (state.problem.unknown === 'B') hints.push(`Subtract ${state.problem.K} from ${state.problem.labels[0]}`);
+          else hints.push(`Add ${state.problem.K} to ${state.problem.labels[1]}`);
+        }
+        // final mini explanation
+        hints.push(`Because there are ${state.problem.K} ${state.problem.fewer ? 'fewer' : 'more'}, ${state.problem.unknown} = ${state.problem.answer}.`);
+      } else {
+        // part–whole hints
+        hints.push(state.problem.equationPattern);
+        if (state.problem.unknown === 'whole') hints.push('Add the parts together.');
+        else hints.push('Subtract the known part from the total.');
+        hints.push(`The answer is ${state.problem.answer}.`);
+      }
+      if (state.hintsUsed < hints.length) {
+        setMascot(hints[state.hintsUsed]);
+        state.hintsUsed++;
+        if (state.hintsUsed >= 2) {
+          // show solved equation on second hint
+          state.showEquation = true;
+          updateEquationDisplay();
+        }
+      } else {
+        setMascot('Let’s move on to the next one!');
+        document.getElementById('nextBtn').disabled = false;
+      }
+    }
+    // Toggle equation display
+    function toggleEquation() {
+      state.showEquation = !state.showEquation;
+      document.getElementById('eqnBtn').textContent = state.showEquation ? 'Hide equation' : 'Show equation';
+      updateEquationDisplay();
+    }
+    // Load next problem
+    function nextProblem() {
+      document.getElementById('checkBtn').disabled = false;
+      document.getElementById('answerInput').removeAttribute('disabled');
+      if (!firstProblemShown) {
+        firstProblemShown = true;
+        renderProblem(generateSeedCompare());
+        return;
+      }
+      let p;
+      if (state.module === 'compare') {
+        p = generateCompareProblem();
+      } else {
+        p = generatePartProblem();
+      }
+      renderProblem(p);
+    }
+    // Switch module
+    function switchModule(mod) {
+      state.module = mod;
+      document.getElementById('compareTab').setAttribute('aria-selected', mod === 'compare');
+      document.getElementById('partTab').setAttribute('aria-selected', mod === 'part');
+      // immediate next problem on module switch
+      nextProblem();
+    }
+    // Switch visual
+    function switchVisual(type) {
+      if (state.lockedVisual !== 'any' && state.lockedVisual !== type) return;
+      state.visual = type;
+      Array.from(document.querySelectorAll('#visual-switcher button')).forEach(btn => {
+        btn.classList.toggle('active', btn.dataset.visual === type);
+      });
+      renderVisual();
+      saveProgress();
+    }
+    // Settings panel logic
+    function openSettings() {
+      document.getElementById('settingsPanel').classList.add('open');
+      // populate fields
+      document.getElementById('rangeMin').value = state.rangeMin;
+      document.getElementById('rangeMax').value = state.rangeMax;
+      document.getElementById('visualLock').value = state.lockedVisual;
+      document.getElementById('emojiChoice').value = state.emoji;
+      document.getElementById('ttsToggle').checked = state.ttsEnabled;
+    }
+    function closeSettings() {
+      document.getElementById('settingsPanel').classList.remove('open');
+    }
+    function applySettings() {
+      const min = parseInt(document.getElementById('rangeMin').value, 10);
+      const max = parseInt(document.getElementById('rangeMax').value, 10);
+      if (!isNaN(min) && !isNaN(max) && min >= 0 && max > min) {
+        state.rangeMin = min;
+        state.rangeMax = max;
+      }
+      state.lockedVisual = document.getElementById('visualLock').value;
+      state.emoji = document.getElementById('emojiChoice').value;
+      state.ttsEnabled = document.getElementById('ttsToggle').checked;
+      saveProgress();
+    }
+    function resetProgress() {
+      if (confirm('Reset all progress and settings?')) {
+        localStorage.removeItem(PROGRESS_KEY);
+        location.reload();
+      }
+    }
+    function openParent() {
+      updateParentStats();
+      document.getElementById('parentPanel').classList.add('open');
+    }
+    function closeParent() {
+      document.getElementById('parentPanel').classList.remove('open');
+    }
+    function updateParentStats() {
+      const statsDiv = document.getElementById('parentStats');
+      const total = state.answers.length;
+      const compareCorrect = state.answers.filter(a => a.module === 'compare' && a.correct).length;
+      const compareTotal = state.answers.filter(a => a.module === 'compare').length;
+      const partCorrect = state.answers.filter(a => a.module === 'part' && a.correct).length;
+      const partTotal = state.answers.filter(a => a.module === 'part').length;
+      const avgTime = total ? (state.answers.reduce((a,b) => a + b.time, 0) / total).toFixed(1) : 0;
+      statsDiv.innerHTML = `
+        <p>Streak: ${state.streak}</p>
+        <p>Compare: ${compareCorrect}/${compareTotal} (${compareTotal ? Math.round(compareCorrect/compareTotal*100) : 0}%)</p>
+        <p>Part–Whole: ${partCorrect}/${partTotal} (${partTotal ? Math.round(partCorrect/partTotal*100) : 0}%)</p>
+        <p>Avg. time: ${avgTime}s</p>
+      `;
+      // Update sparkline
+      drawSparkline();
+    }
+    function drawSparkline() {
+      const svg = document.getElementById('sparkline');
+      while (svg.firstChild) svg.removeChild(svg.firstChild);
+      const total = state.answers.length;
+      if (total === 0) return;
+      const width = 100;
+      const height = 20;
+      const step = width / (total - 1 || 1);
+      let d = '';
+      state.answers.forEach((ans, idx) => {
+        const x = idx * step;
+        const y = ans.correct ? 5 : height - 5;
+        d += idx === 0 ? `M ${x} ${y}` : ` L ${x} ${y}`;
+      });
+      const path = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+      path.setAttribute('d', d);
+      path.setAttribute('fill', 'none');
+      path.setAttribute('stroke', getComputedStyle(document.documentElement).getPropertyValue('--accent'));
+      path.setAttribute('stroke-width', '1.5');
+      svg.appendChild(path);
+    }
+    // Print practice problems
+    function printPractice() {
+      const problems = [];
+      for (let i = 0; i < 3; i++) {
+        if (state.module === 'compare') problems.push(generateCompareProblem());
+        else problems.push(generatePartProblem());
+      }
+      const win = window.open('', '_blank');
+      const html = `<!doctype html><html><head><title>Practice Problems</title><style>
+          body { font-family: var(--font-family); margin: 1rem; }
+          h1 { font-size: 1.3rem; margin-bottom: 1rem; }
+          p { margin-bottom: 0.8rem; font-size: 1.1rem; }
+          </style></head><body>
+          <h1>Practice Problems (${state.module === 'compare' ? 'Compare' : 'Part–Whole'})</h1>
+          ${problems.map((p,i) => `<p>${i+1}. ${p.text}</p>`).join('')}
+          </body></html>`;
+      win.document.write(html);
+      win.document.close();
+      win.focus();
+      win.print();
+    }
+    // TTS handler
+    function speakProblem() {
+      if (!state.ttsEnabled || !('speechSynthesis' in window)) return;
+      const utter = new SpeechSynthesisUtterance(state.problem.text);
+      utter.lang = 'en-US';
+      speechSynthesis.speak(utter);
+    }
+    // High contrast toggle
+    function toggleContrast() {
+      document.documentElement.classList.toggle('high-contrast');
+    }
+    // Initialize event listeners
+    function init() {
+      loadProgress();
+      // Apply saved visual lock and tts toggle
+      document.getElementById('compareTab').addEventListener('click', () => switchModule('compare'));
+      document.getElementById('partTab').addEventListener('click', () => switchModule('part'));
+      document.querySelectorAll('#visual-switcher button').forEach(btn => {
+        btn.addEventListener('click', () => {
+          switchVisual(btn.dataset.visual);
+        });
+      });
+      document.getElementById('checkBtn').addEventListener('click', checkAnswer);
+      document.getElementById('hintBtn').addEventListener('click', provideHint);
+      document.getElementById('eqnBtn').addEventListener('click', toggleEquation);
+      document.getElementById('nextBtn').addEventListener('click', () => {
+        nextProblem();
+      });
+      document.getElementById('settingsBtn').addEventListener('click', () => {
+        openSettings();
+      });
+      document.getElementById('closeSettings').addEventListener('click', () => {
+        applySettings();
+        closeSettings();
+        nextProblem();
+      });
+      document.getElementById('resetBtn').addEventListener('click', resetProgress);
+      document.getElementById('printBtn').addEventListener('click', printPractice);
+      document.getElementById('parentBtn').addEventListener('click', openParent);
+      document.getElementById('closeParent').addEventListener('click', closeParent);
+      document.getElementById('ttsBtn').addEventListener('click', speakProblem);
+      document.getElementById('contrastToggle').addEventListener('click', toggleContrast);
+      // answer input key events: Enter to check
+      document.getElementById('answerInput').addEventListener('keydown', (e) => {
+        if (e.key === 'Enter') {
+          e.preventDefault();
+          checkAnswer();
+        }
+      });
+      // Tab focusing for number line for keyboard support
+      nextProblem();
+    }
+    // Start the app when DOM ready
+    document.addEventListener('DOMContentLoaded', init);
+  })();
+  </script>
+</body>
+</html>
